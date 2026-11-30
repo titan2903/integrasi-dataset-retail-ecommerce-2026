@@ -25,6 +25,7 @@ Pipeline ETL yang mengintegrasikan empat CSV retail (transaksi, pelanggan, produ
 │   ├── build_laporan.py          # membangun laporan_praktikum.pdf dari output/
 │   └── img/                      # screenshot Prefect UI
 ├── tests/
+│   ├── test_e2e.py               # uji end-to-end: rekonsiliasi hasil, data kotor, data rusak
 │   └── test_idempotency.py       # uji rerun identik, gagal di tengah, CSV usang
 ├── main.py                       # task & flow Prefect (extract, transform, validate, load, summary)
 ├── laporan_praktikum.pdf
@@ -65,6 +66,7 @@ Buka http://127.0.0.1:4200 → menu **Runs**.
 ```bash
 python latihan/latihan1_analisis.py      # jalankan setelah main.py
 python latihan/latihan2_data_quality.py  # dua skenario gagal di task validasi
+python tests/test_e2e.py                 # uji end-to-end (memakai salinan data)
 python tests/test_idempotency.py         # uji idempotency (memakai salinan data)
 ```
 

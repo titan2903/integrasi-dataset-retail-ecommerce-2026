@@ -3,7 +3,7 @@ name: retail-etl
 services:
   # Prefect server memakai SQLite bawaan (tersimpan di volume prefect_data)
   prefect-server:
-    image: prefecthq/prefect:3-python3.12
+    image: prefecthq/prefect:3.9.5-python3.12
     command: prefect server start --host 0.0.0.0
     environment:
       PREFECT_UI_API_URL: http://127.0.0.1:4200/api
@@ -22,8 +22,8 @@ services:
     build:
       context: .
       dockerfile_inline: |
-        FROM prefecthq/prefect:3-python3.12
-        RUN pip install --no-cache-dir pandas
+        FROM prefecthq/prefect:3.9.5-python3.12
+        RUN pip install --no-cache-dir pandas==3.1.1  # samakan dengan requirements.txt
     user: "${UID:-1000}:${GID:-1000}"  # agar file di output/ milik user host, bukan root
     working_dir: /opt/project
     command: python -c "from main import retail_etl_flow; retail_etl_flow.serve(name='retail-etl')"
