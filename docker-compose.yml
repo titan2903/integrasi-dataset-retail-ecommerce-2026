@@ -1,0 +1,41 @@
+name: retail-etl
+
+services:
+  # Prefect server memakai SQLite bawaan (tersimpan di volume prefect_data)
+  prefect-server:
+    image: prefecthq/prefect:3-python3.12
+    command: prefect server start --host 0.0.0.0
+    environment:
+      PREFECT_UI_API_URL: http://127.0.0.1:4200/api
+    volumes:
+      - prefect_data:/root/.prefect
+    ports:
+      - "127.0.0.1:4200:4200"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:4200/api/health')"]
+      interval: 10s
+      retries: 12
+    restart: unless-stopped
+
+  # Menjalankan flow sebagai deployment "retail-etl"; trigger lewat UI Prefect (Quick run)
+  pipeline:
+    build:
+      context: .
+      dockerfile_inline: |
+        FROM prefecthq/prefect:3-python3.12
+        RUN pip install --no-cache-dir pandas
+    user: "${UID:-1000}:${GID:-1000}"  # agar file di output/ milik user host, bukan root
+    working_dir: /opt/project
+    command: python -c "from main import retail_etl_flow; retail_etl_flow.serve(name='retail-etl')"
+    environment:
+      HOME: /tmp
+      PREFECT_API_URL: http://prefect-server:4200/api
+    volumes:
+      - ./:/opt/project
+    depends_on:
+      prefect-server:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  prefect_data:

@@ -1,0 +1,32 @@
+# Python
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Rahasia / konfigurasi lokal
+.env
+.env.*
+
+# Prefect lokal (database SQLite, log)
+.prefect/
+*.log
+
+# Editor & OS (pengaturan VS Code berisi path interpreter lokal)
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Dataset asli (zip) dan modul tugas dari dosen tidak perlu di-push
+*.zip
+docs/
+
+# HTML perantara laporan (dibuat ulang oleh laporan/build_laporan.py)
+laporan/*.html
+
+# Sisa staging jika proses dibunuh paksa saat menulis
+output/.staging-*

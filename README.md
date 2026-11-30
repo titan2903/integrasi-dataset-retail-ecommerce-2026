@@ -1,0 +1,86 @@
+# Integrasi Dataset Retail & E-Commerce Indonesia 2026
+
+Pipeline ETL yang mengintegrasikan empat CSV retail (transaksi, pelanggan, produk, cabang) menggunakan **Python**, **Pandas**, **Prefect**, dan **Visual Studio Code**.
+
+## Struktur Folder
+
+```
+.
+├── data/                         # dataset sumber (CSV)
+│   ├── transactions_1000.csv
+│   ├── customers_200.csv
+│   ├── products_30.csv
+│   └── branches_8.csv
+├── output/                       # hasil ETL
+│   ├── integrated_retail_sales.csv
+│   ├── summary_by_city.csv
+│   ├── summary_by_category.csv
+│   ├── summary_by_channel.csv
+│   ├── summary_by_month.csv          # Latihan 3
+│   └── summary_by_payment_method.csv # Latihan 3
+├── latihan/
+│   ├── latihan1_analisis.py      # Latihan 1: analisis hasil integrasi
+│   └── latihan2_data_quality.py  # Latihan 2: uji validasi (data asli tidak diubah)
+├── laporan/
+│   ├── build_laporan.py          # membangun laporan_praktikum.pdf dari output/
+│   └── img/                      # screenshot Prefect UI
+├── tests/
+│   └── test_idempotency.py       # uji rerun identik, gagal di tengah, CSV usang
+├── main.py                       # task & flow Prefect (extract, transform, validate, load, summary)
+├── laporan_praktikum.pdf
+├── docker-compose.yml            # opsional: Prefect server + pipeline di Docker
+└── requirements.txt
+```
+
+## Menjalankan Lokal
+
+```bash
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+python main.py
+```
+
+Di VS Code, pilih interpreter `.venv` (Ctrl+Shift+P → *Python: Select Interpreter*).
+
+### Melihat Flow Run di Prefect UI
+
+Terminal 1:
+
+```bash
+prefect server start
+```
+
+Terminal 2:
+
+```bash
+prefect config set PREFECT_API_URL=http://127.0.0.1:4200/api
+python main.py
+```
+
+Buka http://127.0.0.1:4200 → menu **Runs**.
+
+## Latihan
+
+```bash
+python latihan/latihan1_analisis.py      # jalankan setelah main.py
+python latihan/latihan2_data_quality.py  # dua skenario gagal di task validasi
+python tests/test_idempotency.py         # uji idempotency (memakai salinan data)
+```
+
+## Laporan
+
+Ubah `NAMA` dan `NIM` di `laporan/build_laporan.py`, lalu:
+
+```bash
+python laporan/build_laporan.py   # butuh Google Chrome/Chromium untuk cetak PDF
+```
+
+## Docker Compose (opsional)
+
+```bash
+docker compose up -d --build
+docker compose exec pipeline prefect deployment run 'Indonesian Retail CSV Integration/retail-etl'
+```
+
+Prefect UI: http://localhost:4200. Hentikan dengan `docker compose down` (`down -v` menghapus riwayat run).
