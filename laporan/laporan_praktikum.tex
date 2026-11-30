@@ -1,0 +1,414 @@
+% Laporan Praktikum Enterprise Data Integration
+% Kompilasi (dari folder laporan/):  latexmk -pdf laporan_praktikum.tex
+%   atau: pdflatex laporan_praktikum.tex (jalankan 2x agar daftar isi terisi)
+% Angka di laporan ini diambil dari output/ hasil `python main.py`.
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+% Pakai locale .ini babel agar tidak bergantung pada paket babel-indonesian (bahasai.ldf)
+\usepackage{babel}
+\babelprovide[import,main]{indonesian}
+\usepackage[a4paper,margin=2.2cm]{geometry}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{amssymb}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{caption}
+\usepackage{float}
+\usepackage[hidelinks]{hyperref}
+
+\definecolor{judul}{HTML}{1F4E79}
+\definecolor{kodebg}{HTML}{F4F4F4}
+\definecolor{catatan}{HTML}{FFF6DD}
+
+\lstset{
+  language=Python,
+  basicstyle=\ttfamily\scriptsize,
+  backgroundcolor=\color{kodebg},
+  frame=single, rulecolor=\color{gray},
+  numbers=left, numberstyle=\tiny\color{gray},
+  keywordstyle=\color{judul}\bfseries,
+  stringstyle=\color{teal},
+  commentstyle=\color{gray}\itshape,
+  breaklines=true, columns=fullflexible, showstringspaces=false,
+}
+
+\newcommand{\kode}[1]{\texttt{#1}}
+\setlength{\emergencystretch}{3em} % nama file panjang tidak bisa dipenggal
+\newcommand{\catatan}[1]{\par\noindent\colorbox{catatan}{\parbox{\dimexpr\linewidth-2\fboxsep}{#1}}\par}
+
+\begin{document}
+
+% ------------------------------------------------------------------ Sampul
+\begin{titlepage}
+  \centering
+  \vspace*{2cm}
+  {\Large\bfseries LAPORAN PRAKTIKUM\\[4pt] ENTERPRISE DATA INTEGRATION\par}
+  \vspace{1.2cm}
+  {\large Integrasi Dataset Retail \& E-Commerce Indonesia 2026\\
+  Menggunakan Python, Pandas, Prefect, dan Visual Studio Code\par}
+  \vspace{2.5cm}
+  \begin{tabular}{ll}
+    Nama & : Titanio Yudista \\
+    NIM  & : 24120500031 \\
+  \end{tabular}
+  \vfill
+  {\large Cakrawala University\\ 2026\par}
+\end{titlepage}
+
+\tableofcontents
+\newpage
+
+% ------------------------------------------------------------------ 1
+\section{Tujuan}
+Membangun pipeline ETL (\textit{Extract, Transform, Load}) yang mengintegrasikan empat file CSV
+dataset retail sintetis (transaksi, pelanggan, produk, cabang) memakai Pandas untuk pengolahan data
+dan Prefect untuk orkestrasi, pemantauan status, dan log.
+
+% ------------------------------------------------------------------ 2
+\section{Lingkungan}
+\begin{itemize}
+  \item Python 3.12.10 di virtual environment \kode{.venv} (interpreter dipilih di VS Code).
+  \item pandas 3.1.1, prefect 3.9.5 (dikunci di \kode{requirements.txt}).
+  \item Prefect Server lokal (\kode{prefect server start}) di \url{http://127.0.0.1:4200} untuk melihat Flow Runs.
+\end{itemize}
+
+% ------------------------------------------------------------------ 3
+\section{Dataset dan Relasi}
+\begin{table}[H]
+  \centering
+  \begin{tabular}{lrl}
+    \toprule
+    File & Baris & Peran \\
+    \midrule
+    \kode{transactions\_1000.csv} & 1.000 & Fakta transaksi (tabel utama) \\
+    \kode{customers\_200.csv}     & 200   & Dimensi pelanggan \\
+    \kode{products\_30.csv}       & 30    & Dimensi produk \\
+    \kode{branches\_8.csv}        & 8     & Dimensi cabang toko \\
+    \bottomrule
+  \end{tabular}
+  \caption{Dataset sumber}
+\end{table}
+
+Relasi antartabel:
+\begin{itemize}
+  \item \kode{transactions.customer\_id} $\rightarrow$ \kode{customers.customer\_id}
+  \item \kode{transactions.product\_id} $\rightarrow$ \kode{products.product\_id}
+  \item \kode{transactions.branch\_id} $\rightarrow$ \kode{branches.branch\_id}
+\end{itemize}
+Ketiganya relasi \textit{many-to-one}: banyak transaksi merujuk satu pelanggan, produk, atau cabang.
+
+% ------------------------------------------------------------------ 4
+\section{Alur Pipeline}
+\begin{table}[H]
+  \centering\small
+  \begin{tabularx}{\linewidth}{>{\raggedright}p{2.3cm}>{\raggedright}p{3.4cm}X}
+    \toprule
+    Tahap & Task / Flow & Isi \\
+    \midrule
+    Extract & Extract CSV Sources & Cek keberadaan file, baca 4 CSV, log jumlah baris. \\
+    Transform \& Integrate & Transform and Integrate & Trim teks, hapus duplikat per ID, konversi tanggal dan numerik,
+      3$\times$ left merge dengan \kode{validate="many\_to\_one"}, kolom \kode{transaction\_month}.
+      Log jumlah baris sebelum/sesudah. \\
+    Validate & Validate Integrated Dataset & Kolom wajib, keunikan \kode{transaction\_id}, pasangan foreign key,
+      nilai numerik kosong, quantity $>0$, harga/total tidak negatif. \\
+    Load & Load Integrated CSV & Tulis \kode{integrated\_retail\_sales.csv} ke folder staging \kode{output/.staging-*}. \\
+    Summary & Create Sales Summaries & Ringkasan per kota, kategori, channel, bulan, metode pembayaran (ke staging). \\
+    Publish & Publish Outputs & Pindahkan file staging ke \kode{output/} dengan \kode{os.replace} (atomik), hapus CSV usang. \\
+    Orkestrasi & \kode{@flow} Indonesian Retail CSV Integration & Menjalankan task berurutan; status dan log tercatat di Prefect. \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Task dalam flow Prefect}
+\end{table}
+
+\subsection{Idempotency}
+Pipeline idempoten: dijalankan berapa kali pun dengan input yang sama, isi \kode{output/} identik
+byte per byte dan tidak ada baris yang bertambah dobel. Mekanismenya:
+\begin{enumerate}[nosep]
+  \item setiap run menghitung ulang seluruh data dari 4 CSV sumber, bukan menambah hasil run sebelumnya;
+  \item file ditimpa, bukan di-\textit{append};
+  \item duplikat dibuang per ID dan \kode{validate="many\_to\_one"} mencegah merge menggandakan baris;
+  \item tidak ada nilai yang berubah tiap run (waktu sekarang, angka acak, UUID).
+\end{enumerate}
+
+Agar run yang gagal di tengah tidak meninggalkan output setengah jadi, Load dan Summary menulis ke folder
+staging sementara di dalam \kode{output/}. Hanya jika keduanya sukses, task Publish memindahkan file dengan
+\kode{os.replace}, yang atomik karena berada di filesystem yang sama. Jika gagal, folder staging dihapus dan
+\kode{output/} tidak tersentuh. Perilaku ini diuji oleh \kode{tests/test\_idempotency.py}.
+
+\textbf{Batasan:} tidak ada kunci untuk mencegah dua run berjalan bersamaan. Uji paralel menunjukkan
+bahwa bila satu run diperlambat saat publish, \kode{output/} dapat berisi file integrasi dari satu run dan
+ringkasan dari run lain. Untuk praktikum ini pipeline cukup dijalankan bergantian.
+
+% ------------------------------------------------------------------ 5
+\section{Hasil}
+Flow berstatus \textbf{Completed} dan keenam task Completed. File \kode{integrated\_retail\_sales.csv}
+berisi \textbf{1.000 baris} (sama dengan jumlah transaksi unik) dan \textbf{37 kolom}
+(kolom transaksi + atribut pelanggan, produk, cabang + \kode{transaction\_month}).
+Kolom bernama sama diberi suffix saat merge: \kode{unit\_price\_product}, \kode{city\_branch}, \kode{province\_branch}.
+
+\subsection{Ringkasan per kota (\kode{summary\_by\_city.csv})}
+\begin{table}[H]
+  \centering
+  \begin{tabular}{lrr}
+    \toprule
+    city & transaction\_count & sales\_total \\
+    \midrule
+    Jakarta    & 127 & Rp550.820.290 \\
+    Bandung    & 131 & Rp518.249.116 \\
+    Surabaya   & 127 & Rp517.802.445 \\
+    Medan      & 127 & Rp511.297.521 \\
+    Semarang   & 109 & Rp377.882.252 \\
+    Makassar   & 133 & Rp374.426.378 \\
+    Yogyakarta & 125 & Rp373.086.358 \\
+    Denpasar   & 121 & Rp365.107.104 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\catatan{\textbf{Catatan:} kode contoh di modul mengelompokkan kolom \kode{city}, yang setelah merge berisi
+\textit{kota pelanggan} (hasilnya 12 kota; teratas Malang Rp426.597.533). Pada laporan ini ringkasan kota memakai
+\textit{kota cabang} (\kode{city\_branch}, 8 kota) karena penjualan dicatat di lokasi toko. Nama kolom keluaran
+tetap \kode{city} agar sesuai modul.}
+
+\subsection{Ringkasan per kategori (\kode{summary\_by\_category.csv})}
+\begin{table}[H]
+  \centering
+  \begin{tabular}{lrrr}
+    \toprule
+    category & transaction\_count & quantity\_sold & sales\_total \\
+    \midrule
+    Electronics & 223 & 349 & Rp2.540.004.675 \\
+    Furniture   &  97 & 161 & Rp411.013.500 \\
+    Home Living & 131 & 220 & Rp212.202.877 \\
+    Accessories & 133 & 212 & Rp127.672.405 \\
+    Fashion     & 101 & 172 & Rp114.709.225 \\
+    Wearables   &  57 &  93 & Rp103.576.000 \\
+    Beauty      &  61 & 103 & Rp28.893.822 \\
+    Sports      &  66 & 122 & Rp20.626.606 \\
+    Lifestyle   &  65 & 111 & Rp19.454.727 \\
+    Books       &  31 &  57 & Rp6.915.090 \\
+    Stationery  &  35 &  65 & Rp3.602.537 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{Ringkasan per channel (\kode{summary\_by\_channel.csv})}
+\begin{table}[H]
+  \centering
+  \begin{tabular}{lrr}
+    \toprule
+    sales\_channel & transaction\_count & sales\_total \\
+    \midrule
+    Website     & 264 & Rp1.116.248.559 \\
+    In-Store    & 238 & Rp925.172.279 \\
+    Mobile App  & 245 & Rp857.376.705 \\
+    Marketplace & 253 & Rp689.873.921 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{Pemantauan di Prefect UI}
+\begin{figure}[H]
+  \centering
+  \fbox{\includegraphics[width=0.95\linewidth]{img/ui_runs.png}}
+  \caption{Menu Runs: flow run Indonesian Retail CSV Integration berstatus Completed, 6 task runs.}
+\end{figure}
+\begin{figure}[H]
+  \centering
+  \fbox{\includegraphics[width=0.95\linewidth]{img/ui_flowrun.png}}
+  \caption{Detail flow run: grafik eksekusi keenam task (termasuk Publish Outputs) dan log.}
+\end{figure}
+
+% ------------------------------------------------------------------ 6
+\section{Latihan 1 --- Analisis Hasil Integrasi}
+Script: \kode{latihan/latihan1\_analisis.py} (membaca \kode{output/integrated\_retail\_sales.csv}).
+\begin{enumerate}
+  \item Total omzet seluruh transaksi: \textbf{Rp3.588.671.464}.
+  \item Lima produk dengan omzet terbesar:
+    \begin{center}
+    \begin{tabular}{lr}
+      \toprule
+      product\_name & total\_amount \\
+      \midrule
+      Laptop Pro 14   & Rp809.578.500 \\
+      Laptop Air 13   & Rp787.567.200 \\
+      Smartphone X5   & Rp360.272.700 \\
+      Standing Desk   & Rp269.369.250 \\
+      Tablet Study 10 & Rp253.718.250 \\
+      \bottomrule
+    \end{tabular}
+    \end{center}
+  \item Kota cabang dengan transaksi terbanyak: \textbf{Makassar} (133 transaksi).
+    Omzet terbesar tetap Jakarta karena rata-rata nilai transaksinya lebih tinggi.
+  \item Omzet per \kode{sales\_channel}: Website Rp1.116.248.559, In-Store Rp925.172.279,
+    Mobile App Rp857.376.705, Marketplace Rp689.873.921. Website memberi omzet terbesar
+    meski jumlah transaksinya hanya sedikit di atas channel lain.
+  \item Jumlah transaksi per \kode{order\_status}:
+    \begin{center}
+    \begin{tabular}{lr}
+      \toprule
+      order\_status & jumlah\_transaksi \\
+      \midrule
+      Completed  & 787 \\
+      Shipped    &  92 \\
+      Cancelled  &  56 \\
+      Processing &  42 \\
+      Returned   &  23 \\
+      \bottomrule
+    \end{tabular}
+    \end{center}
+\end{enumerate}
+Omzet dihitung dari seluruh transaksi sesuai modul, termasuk status Cancelled/Returned.
+Untuk omzet riil, transaksi tersebut sebaiknya dikecualikan.
+
+% ------------------------------------------------------------------ 7
+\section{Latihan 2 --- Data Quality}
+Script: \kode{latihan/latihan2\_data\_quality.py}. Dataset asli tidak diubah: setiap skenario menyalin folder
+\kode{data/} ke folder sementara, menambahkan satu baris bermasalah, lalu menjalankan flow terhadap salinan itu.
+
+\begin{table}[H]
+  \centering\small
+  \begin{tabularx}{\linewidth}{>{\raggedright}p{4cm}>{\raggedright}p{3.6cm}X}
+    \toprule
+    Skenario & Task gagal & Pesan validasi \\
+    \midrule
+    \kode{customer\_id} tidak terdaftar (CUST-9999) & Validate Integrated Dataset &
+      Ada transaksi yang tidak menemukan pasangan pelanggan, produk, atau cabang. \\
+    \kode{quantity} = 0 & Validate Integrated Dataset & Quantity harus lebih besar dari nol. \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\textbf{Analisis.} Pada skenario pertama, left join tetap mempertahankan transaksi, tetapi kolom
+\kode{customer\_name} bernilai kosong (NaN); pemeriksaan pasangan foreign key mendeteksinya. Pada skenario
+kedua, merge berhasil, tetapi aturan bisnis quantity $>0$ menolak baris tersebut. Di kedua kasus Extract
+dan Transform Completed, Validate Failed, sehingga flow Failed dan task Load serta Summary tidak dijalankan:
+tidak ada file hasil yang setengah benar.
+
+\textbf{Perbaikan:} daftarkan pelanggan tersebut di \kode{customers\_200.csv} atau koreksi \kode{customer\_id}-nya;
+untuk quantity nol, koreksi nilai di sumber atau pisahkan baris ke file karantina untuk ditinjau, lalu jalankan ulang pipeline.
+
+% ------------------------------------------------------------------ 8
+\section{Latihan 3 --- Pengembangan Pipeline}
+\begin{itemize}
+  \item Fungsi \kode{save\_summary()} menggantikan blok groupby yang berulang dan dipakai untuk semua ringkasan.
+  \item Ringkasan baru: \kode{summary\_by\_month.csv} dan \kode{summary\_by\_payment\_method.csv}.
+  \item Log jumlah baris sebelum transformasi, setelah hapus duplikat, dan setelah integrasi. Contoh log:
+    \kode{Sebelum transformasi: transaksi=1000, pelanggan=200, produk=30, cabang=8} dan
+    \kode{Integrasi selesai. Jumlah baris hasil: 1000, jumlah kolom: 37}.
+\end{itemize}
+
+\begin{table}[H]
+  \centering
+  \begin{minipage}[t]{0.47\linewidth}
+    \centering
+    \begin{tabular}{lrr}
+      \toprule
+      bulan & transaksi & sales\_total \\
+      \midrule
+      2026-01 &  94 & Rp338.247.278 \\
+      2026-02 &  75 & Rp235.466.996 \\
+      2026-03 & 105 & Rp410.697.788 \\
+      2026-04 &  96 & Rp345.050.033 \\
+      2026-05 &  91 & Rp243.624.586 \\
+      2026-06 &  92 & Rp365.909.437 \\
+      2026-07 & 102 & Rp467.964.801 \\
+      2026-08 &  90 & Rp319.271.432 \\
+      2026-09 &  81 & Rp222.326.161 \\
+      2026-10 &  88 & Rp363.895.962 \\
+      2026-11 &  86 & Rp276.216.990 \\
+      \bottomrule
+    \end{tabular}
+    \captionof{table}{\kode{summary\_by\_month.csv}}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.5\linewidth}
+    \centering
+    \begin{tabular}{lrr}
+      \toprule
+      payment\_method & transaksi & sales\_total \\
+      \midrule
+      Bank Transfer & 190 & Rp838.093.820 \\
+      E-Wallet      & 203 & Rp751.006.695 \\
+      Debit Card    & 220 & Rp731.739.503 \\
+      COD           & 190 & Rp680.510.494 \\
+      Credit Card   & 197 & Rp587.320.952 \\
+      \bottomrule
+    \end{tabular}
+    \captionof{table}{\kode{summary\_by\_payment\_method.csv}}
+  \end{minipage}
+\end{table}
+
+% ------------------------------------------------------------------ 9
+\section{Jawaban Pertanyaan Diskusi}
+\begin{enumerate}
+  \item \textbf{Pandas vs Prefect.} Pandas mengerjakan data: membaca CSV, membersihkan, merge, agregasi, dan
+    menyimpan. Prefect tidak mengolah data; ia mengorkestrasi fungsi-fungsi tersebut sebagai task dan flow,
+    mencatat status, log, dan riwayat run, serta menampilkannya di UI.
+  \item \textbf{\kode{transaction\_id} unik.} Setiap baris fakta mewakili satu kejadian penjualan. ID ganda membuat
+    transaksi terhitung dua kali sehingga omzet dan jumlah transaksi membengkak. ID unik juga menjadi dasar
+    penelusuran dan deduplikasi.
+  \item \textbf{ID sebagai key.} ID bersifat unik dan stabil, sedangkan nama bisa sama (dua pelanggan bernama sama)
+    atau berbeda penulisannya (spasi, huruf besar). Join berdasarkan nama berisiko salah pasangan atau gagal cocok.
+  \item \textbf{Left vs inner join.} Inner join hanya menyimpan baris yang cocok di kedua tabel; left join menyimpan
+    semua baris tabel kiri dan mengisi NaN bila tidak cocok. Pipeline memakai left join agar tidak ada transaksi
+    yang hilang diam-diam; transaksi tanpa pasangan justru terlihat (NaN) dan digagalkan oleh validasi.
+  \item \textbf{\kode{validate='many\_to\_one'}.} Pandas memeriksa bahwa key di tabel kanan (dimensi) unik. Jika ada
+    \kode{customer\_id} ganda di tabel pelanggan, merge langsung error (\kode{MergeError}); tanpa itu, baris
+    transaksi akan terduplikasi.
+  \item \textbf{Transaksi tanpa pasangan pelanggan.} Analisis per kota atau segmen pelanggan menjadi tidak lengkap,
+    omzet tidak dapat diatribusikan, dan menandakan masalah integritas di sistem sumber (data master terlambat
+    atau ID salah).
+  \item \textbf{Validasi sebelum load.} Agar data rusak tidak tersimpan dan dipakai pihak lain (dashboard, laporan).
+    Lebih murah menghentikan pipeline di awal daripada membersihkan data yang sudah terlanjur dimuat.
+  \item \textbf{Task vs flow.} Task adalah satu unit kerja (mis.\ extract, validate) dengan status dan log sendiri,
+    dan dapat diberi retry atau cache. Flow adalah wadah yang memanggil task-task tersebut serta mengatur urutan
+    dan dependensinya; status flow ditentukan oleh hasil task di dalamnya.
+  \item \textbf{Manfaat log dan status.} Langsung terlihat task mana yang gagal, pesan errornya, dan kapan terjadi
+    (contoh Latihan 2: hanya Validate yang Failed). Debugging jadi cepat, riwayat run dapat diaudit, dan
+    notifikasi bisa dipasang.
+  \item \textbf{Satu juta baris.} Perhatikan memori (tentukan \kode{dtype}, \kode{usecols}, tipe kategori, baca per
+    chunk), format penyimpanan yang lebih efisien (Parquet), waktu eksekusi merge, validasi yang efisien serta
+    laporan baris yang ditolak, beban database bila dimuat ke DB, serta penjadwalan, retry, dan pemrosesan
+    inkremental di Prefect. Bila Pandas tidak cukup, gunakan Polars, DuckDB, atau Spark.
+\end{enumerate}
+
+% ------------------------------------------------------------------ 10
+\section{Checklist}
+\begin{table}[H]
+  \centering
+  \begin{tabular}{ll}
+    \toprule
+    Item & Status \\
+    \midrule
+    Empat CSV tersedia di folder data & $\checkmark$ \\
+    Virtual environment aktif dan interpreter VS Code benar & $\checkmark$ \\
+    Prefect dan Pandas terpasang & $\checkmark$ \\
+    \kode{main.py} berjalan tanpa error & $\checkmark$ (Completed) \\
+    \kode{integrated\_retail\_sales.csv} berhasil dibuat & $\checkmark$ (1.000 baris, 37 kolom) \\
+    Tiga file ringkasan berhasil dibuat & $\checkmark$ (+2 dari Latihan 3) \\
+    Flow Run terlihat di Prefect UI & $\checkmark$ (Gambar 1--2) \\
+    Dapat menjelaskan alur ETL dan relasi antartabel & $\checkmark$ (Bagian 3--4) \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+% ------------------------------------------------------------------ 11
+\section{Kesimpulan}
+Pipeline berhasil mengintegrasikan 1.000 transaksi dengan data pelanggan, produk, dan cabang tanpa kehilangan
+baris. Pandas menangani pengolahan dan integrasi data, sedangkan Prefect membuat setiap tahap terpantau.
+Validasi sebelum load terbukti menahan data bermasalah (Latihan 2) sehingga output yang tersimpan selalu konsisten.
+
+% ------------------------------------------------------------------ Lampiran
+\newpage
+\appendix
+\section{Kode \kode{main.py}}
+\lstinputlisting{../main.py}
+
+\end{document}

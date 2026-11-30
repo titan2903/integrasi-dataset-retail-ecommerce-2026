@@ -23,6 +23,7 @@ Pipeline ETL yang mengintegrasikan empat CSV retail (transaksi, pelanggan, produ
 │   └── latihan2_data_quality.py  # Latihan 2: uji validasi (data asli tidak diubah)
 ├── laporan/
 │   ├── build_laporan.py          # membangun laporan_praktikum.pdf dari output/
+│   ├── laporan_praktikum.tex     # versi LaTeX laporan
 │   └── img/                      # screenshot Prefect UI
 ├── tests/
 │   ├── test_e2e.py               # uji end-to-end: rekonsiliasi hasil, data kotor, data rusak
@@ -77,6 +78,16 @@ Ubah `NAMA` dan `NIM` di `laporan/build_laporan.py`, lalu:
 ```bash
 python laporan/build_laporan.py   # butuh Google Chrome/Chromium untuk cetak PDF
 ```
+
+Versi LaTeX (`laporan/laporan_praktikum.tex`, angka di dalamnya ditulis manual dari `output/`):
+
+```bash
+cd laporan
+latexmk -pdf laporan_praktikum.tex   # atau pdflatex 2x; hasil: laporan/laporan_praktikum.pdf
+latexmk -c                           # hapus file sementara
+```
+
+Bisa juga diunggah ke Overleaf bersama folder `img/` dan `main.py` (sesuaikan path `\lstinputlisting`).
 
 ## Docker Compose (opsional)
 

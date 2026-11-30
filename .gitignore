@@ -30,3 +30,12 @@ laporan/*.html
 
 # Sisa staging jika proses dibunuh paksa saat menulis
 output/.staging-*
+
+# File sementara & PDF hasil kompilasi LaTeX (dibuat ulang dengan latexmk)
+laporan/*.aux
+laporan/*.fdb_latexmk
+laporan/*.fls
+laporan/*.out
+laporan/*.toc
+laporan/*.synctex.gz
+laporan/laporan_praktikum.pdf
