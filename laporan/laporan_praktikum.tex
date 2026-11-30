@@ -113,11 +113,12 @@ Ketiganya relasi \textit{many-to-one}: banyak transaksi merujuk satu pelanggan, 
     Tahap & Task / Flow & Isi \\
     \midrule
     Extract & Extract CSV Sources & Cek keberadaan file, baca 4 CSV, log jumlah baris. \\
-    Transform \& Integrate & Transform and Integrate & Trim teks, hapus duplikat per ID, konversi tanggal dan numerik,
+    Transform \& Integrate & Transform and Integrate & Trim teks, hapus baris duplikat identik, konversi tanggal dan numerik,
       3$\times$ left merge dengan \kode{validate="many\_to\_one"}, kolom \kode{transaction\_month}.
       Log jumlah baris sebelum/sesudah. \\
-    Validate & Validate Integrated Dataset & Kolom wajib, keunikan \kode{transaction\_id}, pasangan foreign key,
-      nilai numerik kosong, quantity $>0$, harga/total tidak negatif. \\
+    Validate & Validate Integrated Dataset & Kolom wajib, keunikan \kode{transaction\_id} (ID sama isi beda ditolak), ID kunci dan
+      tanggal tidak kosong, pasangan foreign key, semua kolom numerik terisi, quantity $>0$,
+      harga/total tidak negatif, \kode{total\_amount} = gross $-$ diskon $+$ ongkir $+$ pajak (toleransi Rp1). \\
     Load & Load Integrated CSV & Tulis \kode{integrated\_retail\_sales.csv} ke folder staging \kode{output/.staging-*}. \\
     Summary & Create Sales Summaries & Ringkasan per kota, kategori, channel, bulan, metode pembayaran (ke staging). \\
     Publish & Publish Outputs & Pindahkan file staging ke \kode{output/} dengan \kode{os.replace} (atomik), hapus CSV usang. \\
@@ -133,14 +134,16 @@ byte per byte dan tidak ada baris yang bertambah dobel. Mekanismenya:
 \begin{enumerate}[nosep]
   \item setiap run menghitung ulang seluruh data dari 4 CSV sumber, bukan menambah hasil run sebelumnya;
   \item file ditimpa, bukan di-\textit{append};
-  \item duplikat dibuang per ID dan \kode{validate="many\_to\_one"} mencegah merge menggandakan baris;
+  \item hanya baris duplikat identik yang dibuang, dan \kode{validate="many\_to\_one"} mencegah merge menggandakan baris;
   \item tidak ada nilai yang berubah tiap run (waktu sekarang, angka acak, UUID).
 \end{enumerate}
 
 Agar run yang gagal di tengah tidak meninggalkan output setengah jadi, Load dan Summary menulis ke folder
 staging sementara di dalam \kode{output/}. Hanya jika keduanya sukses, task Publish memindahkan file dengan
 \kode{os.replace}, yang atomik karena berada di filesystem yang sama. Jika gagal, folder staging dihapus dan
-\kode{output/} tidak tersentuh. Perilaku ini diuji oleh \kode{tests/test\_idempotency.py}.
+\kode{output/} tidak tersentuh. Jika proses mati paksa (SIGKILL) sebelum staging sempat dihapus, run
+berikutnya membersihkan sisa folder \kode{.staging-*} di awal. Perilaku ini diuji oleh
+\kode{tests/test\_idempotency.py}.
 
 \textbf{Batasan:} tidak ada kunci untuk mencegah dua run berjalan bersamaan. Uji paralel menunjukkan
 bahwa bila satu run diperlambat saat publish, \kode{output/} dapat berisi file integrasi dari satu run dan

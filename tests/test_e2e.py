@@ -51,8 +51,8 @@ def run_pipeline(tmp, mutate=None, prepare_output=False):
     return main.retail_etl_flow(return_state=True), main.OUTPUT_DIR
 
 
-def edit_transactions(data, fn):
-    path = data / "transactions_1000.csv"
+def edit_transactions(data, fn, name="transactions_1000.csv"):
+    path = data / name
     df = pd.read_csv(path, dtype=str)
     fn(df).to_csv(path, index=False)
 
@@ -151,6 +151,17 @@ cases = [
     ("total_amount kosong", set_first("total_amount", ""), "numerik kosong"),
     ("quantity negatif", set_first("quantity", "-1"), "lebih besar dari nol"),
     ("total_amount negatif", set_first("total_amount", "-5000"), "tidak boleh negatif"),
+    ("tanggal tidak valid", set_first("transaction_datetime", "2026-13-45 10:00:00"), "transaction_datetime"),
+    ("discount_pct bukan angka", set_first("discount_pct", "abc"), "numerik kosong"),
+    ("total_amount tidak sesuai rumus", set_first("total_amount", "999999999"), "gross - diskon"),
+    ("transaction_id ganda, isi berbeda",
+     lambda d: edit_transactions(d, lambda t: pd.concat([t, t.iloc[[0]].assign(campaign="ISI-BERBEDA")])),
+     "transaction_id duplikat"),
+    ("customer_id kosong (master juga punya ID kosong)",
+     lambda d: (edit_transactions(d, lambda t: t.assign(customer_id=t["customer_id"].where(t.index != 0))),
+                edit_transactions(d, lambda c: pd.concat([c, c.iloc[[0]].assign(customer_id=None)]),
+                                  "customers_200.csv")),
+     "kosong"),
 ]
 for title, mutate, expected_msg in cases:
     with tempfile.TemporaryDirectory() as tmp:

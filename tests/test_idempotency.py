@@ -3,6 +3,7 @@
 1. Run berulang dengan input sama -> output identik (byte per byte).
 2. Run gagal di tengah (task ringkasan error) -> output/ run sebelumnya tetap utuh, tanpa sisa staging.
 3. CSV lama yang tidak lagi dihasilkan pipeline dihapus saat publish.
+4. Sisa folder staging dari run yang mati paksa dibersihkan oleh run berikutnya.
 """
 import hashlib
 import shutil
@@ -59,3 +60,12 @@ with tempfile.TemporaryDirectory() as tmp:
     assert "summary_lama.csv" not in after, after
     assert after.keys() == first.keys() and after != first
     print("OK 3: CSV usang dihapus, run sukses menerbitkan data terbaru")
+
+    # 4. Proses mati paksa meninggalkan staging; run berikutnya membersihkannya
+    orphan = main.OUTPUT_DIR / ".staging-sisa-crash"
+    orphan.mkdir()
+    (orphan / "integrated_retail_sales.csv").write_text("setengah jadi\n", encoding="utf-8")
+    main.retail_etl_flow()
+    assert not orphan.exists(), "Sisa staging tidak dibersihkan"
+    assert snapshot(main.OUTPUT_DIR) == after
+    print("OK 4: sisa staging dari run yang crash dibersihkan, output tetap benar")

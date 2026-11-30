@@ -100,9 +100,9 @@ orkestrasi, pemantauan status, dan log.</p>
 <table class="t">
 <tr><th>Tahap</th><th>Task / Flow</th><th>Isi</th></tr>
 <tr><td>Extract</td><td>Extract CSV Sources</td><td>Cek keberadaan file, baca 4 CSV, log jumlah baris.</td></tr>
-<tr><td>Transform &amp; Integrate</td><td>Transform and Integrate</td><td>Trim teks, hapus duplikat per ID, konversi tanggal &amp; numerik,
+<tr><td>Transform &amp; Integrate</td><td>Transform and Integrate</td><td>Trim teks, hapus baris duplikat identik, konversi tanggal &amp; numerik,
 3× left merge dengan <code>validate="many_to_one"</code>, kolom <code>transaction_month</code>. Log jumlah baris sebelum/sesudah.</td></tr>
-<tr><td>Validate</td><td>Validate Integrated Dataset</td><td>Kolom wajib, keunikan transaction_id, pasangan FK, nilai numerik kosong, quantity &gt; 0, harga/total tidak negatif.</td></tr>
+<tr><td>Validate</td><td>Validate Integrated Dataset</td><td>Kolom wajib, keunikan transaction_id (ID sama isi beda ditolak), ID kunci &amp; tanggal tidak kosong, pasangan FK, semua kolom numerik terisi, quantity &gt; 0, harga/total tidak negatif, total_amount = gross &minus; diskon + ongkir + pajak (toleransi Rp1).</td></tr>
 <tr><td>Load</td><td>Load Integrated CSV</td><td>Tulis <code>integrated_retail_sales.csv</code> ke folder staging <code>output/.staging-*</code>.</td></tr>
 <tr><td>Summary</td><td>Create Sales Summaries</td><td>Ringkasan per kota, kategori, channel, bulan, metode pembayaran (ke staging).</td></tr>
 <tr><td>Publish</td><td>Publish Outputs</td><td>Pindahkan file staging ke <code>output/</code> dengan <code>os.replace</code> (atomik), hapus CSV usang.</td></tr>
@@ -112,16 +112,17 @@ orkestrasi, pemantauan status, dan log.</p>
 <h3>Idempotency</h3>
 <p>Pipeline idempoten: dijalankan berapa kali pun dengan input yang sama, isi <code>output/</code> identik byte per byte
 dan tidak ada baris yang bertambah dobel. Mekanismenya: (1) setiap run menghitung ulang seluruh data dari 4 CSV sumber,
-bukan menambah hasil run sebelumnya; (2) file ditimpa, bukan di-append; (3) duplikat dibuang per ID dan
+bukan menambah hasil run sebelumnya; (2) file ditimpa, bukan di-append; (3) hanya baris duplikat identik yang dibuang, dan
 <code>validate="many_to_one"</code> mencegah merge menggandakan baris; (4) tidak ada nilai yang berubah tiap run
 (waktu sekarang, angka acak, UUID).</p>
 <p>Agar run yang gagal di tengah tidak meninggalkan output setengah jadi, Load dan Summary menulis ke folder staging
 sementara di dalam <code>output/</code>. Hanya jika keduanya sukses, task Publish memindahkan file dengan
 <code>os.replace</code>, yang atomik karena berada di filesystem yang sama: file di <code>output/</code> selalu versi lama
 yang utuh atau versi baru yang utuh. Jika gagal, folder staging dihapus dan <code>output/</code> tidak tersentuh.
-Publish juga menghapus CSV usang yang tidak lagi dihasilkan pipeline. Perilaku ini diuji oleh
+Publish juga menghapus CSV usang yang tidak lagi dihasilkan pipeline. Jika proses mati paksa (SIGKILL) sebelum
+staging sempat dihapus, run berikutnya membersihkan sisa folder <code>.staging-*</code> di awal. Perilaku ini diuji oleh
 <code>tests/test_idempotency.py</code>: dua run menghasilkan 6 file identik; run yang dipaksa gagal di task Summary
-tidak mengubah <code>output/</code>; CSV usang terhapus. Batasan: tidak ada kunci untuk mencegah dua run berjalan
+tidak mengubah <code>output/</code>; CSV usang terhapus; sisa staging dari run yang crash dibersihkan. Batasan: tidak ada kunci untuk mencegah dua run berjalan
 bersamaan (mis. container Docker dan <code>python main.py</code> lokal sekaligus); untuk praktikum ini cukup dijalankan bergantian.</p>
 
 <h2>5. Hasil</h2>

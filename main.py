@@ -1,4 +1,5 @@
 import os
+import shutil
 import tempfile
 from pathlib import Path
 
@@ -9,6 +10,12 @@ from prefect import flow, task, get_run_logger
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "data"
 OUTPUT_DIR = BASE_DIR / "output"
+
+KEY_COLUMNS = ["transaction_id", "customer_id", "product_id", "branch_id"]
+NUMERIC_COLUMNS = [
+    "quantity", "unit_price", "gross_amount", "discount_pct",
+    "discount_amount", "shipping_cost", "tax_amount", "total_amount",
+]
 
 
 @task(name="Extract CSV Sources")
@@ -61,11 +68,12 @@ def transform_data(transactions, customers, products, branches):
         for column in text_columns:
             df[column] = df[column].astype("string").str.strip()
 
-    # Hapus duplikasi berdasarkan primary/business key
-    transactions = transactions.drop_duplicates(subset=["transaction_id"])
-    customers = customers.drop_duplicates(subset=["customer_id"])
-    products = products.drop_duplicates(subset=["product_id"])
-    branches = branches.drop_duplicates(subset=["branch_id"])
+    # Hapus baris duplikat yang identik persis. ID sama dengan isi berbeda tidak dibuang diam-diam:
+    # transaksi ditolak validasi (transaction_id duplikat), master ditolak merge many_to_one.
+    transactions = transactions.drop_duplicates()
+    customers = customers.drop_duplicates()
+    products = products.drop_duplicates()
+    branches = branches.drop_duplicates()
 
     logger.info(
         "Setelah hapus duplikat: transaksi=%s, pelanggan=%s, produk=%s, cabang=%s",
@@ -74,13 +82,9 @@ def transform_data(transactions, customers, products, branches):
 
     # Konversi kolom tanggal dan numerik
     transactions["transaction_datetime"] = pd.to_datetime(
-        transactions["transaction_datetime"], errors="coerce"
+        transactions["transaction_datetime"], format="%Y-%m-%d %H:%M:%S", errors="coerce"
     )
-    numeric_columns = [
-        "quantity", "unit_price", "gross_amount", "discount_pct",
-        "discount_amount", "shipping_cost", "tax_amount", "total_amount",
-    ]
-    for column in numeric_columns:
+    for column in NUMERIC_COLUMNS:
         transactions[column] = pd.to_numeric(transactions[column], errors="coerce")
 
     # Integrasi transaksi dengan data pelanggan, produk, dan cabang
@@ -115,9 +119,8 @@ def validate_data(df):
     logger = get_run_logger()
 
     required_columns = [
-        "transaction_id", "customer_id", "product_id", "branch_id",
-        "customer_name", "product_name", "branch_name",
-        "quantity", "unit_price", "total_amount",
+        *KEY_COLUMNS, "transaction_datetime",
+        "customer_name", "product_name", "branch_name", *NUMERIC_COLUMNS,
     ]
     missing_columns = [c for c in required_columns if c not in df.columns]
     if missing_columns:
@@ -126,12 +129,19 @@ def validate_data(df):
     if df["transaction_id"].duplicated().any():
         raise ValueError("Ditemukan transaction_id duplikat.")
 
+    # ID kosong harus ditolak lebih dulu: pandas mencocokkan NaN dengan NaN saat merge
+    if df[KEY_COLUMNS].isna().any().any():
+        raise ValueError("Ada ID transaksi, pelanggan, produk, atau cabang yang kosong.")
+
+    if df["transaction_datetime"].isna().any():
+        raise ValueError("Ada transaction_datetime yang kosong atau formatnya tidak valid.")
+
     if df[["customer_name", "product_name", "branch_name"]].isna().any().any():
         raise ValueError(
             "Ada transaksi yang tidak menemukan pasangan pelanggan, produk, atau cabang."
         )
 
-    if df[["quantity", "unit_price", "total_amount"]].isna().any().any():
+    if df[NUMERIC_COLUMNS].isna().any().any():
         raise ValueError("Ada nilai numerik kosong atau tidak valid.")
 
     if (df["quantity"] <= 0).any():
@@ -139,6 +149,14 @@ def validate_data(df):
 
     if (df["unit_price"] < 0).any() or (df["total_amount"] < 0).any():
         raise ValueError("Nilai harga dan total tidak boleh negatif.")
+
+    # Toleransi Rp1 untuk pembulatan
+    expected_total = (df["gross_amount"] - df["discount_amount"]
+                      + df["shipping_cost"] + df["tax_amount"])
+    if ((expected_total - df["total_amount"]).abs() > 1).any():
+        raise ValueError(
+            "total_amount tidak sama dengan gross - diskon + ongkir + pajak."
+        )
 
     logger.info("Validasi berhasil: %s baris lolos pemeriksaan.", len(df))
     return True
@@ -231,6 +249,9 @@ def retail_etl_flow():
     # LOAD + SUMMARY ke folder staging; output/ baru diganti jika semuanya berhasil.
     # Jika ada task gagal, staging dibuang dan output/ dari run sebelumnya tetap utuh.
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    # Sisa staging dari run yang mati paksa (SIGKILL/listrik padam) tidak dibersihkan otomatis
+    for leftover in OUTPUT_DIR.glob(".staging-*"):
+        shutil.rmtree(leftover, ignore_errors=True)
     with tempfile.TemporaryDirectory(dir=OUTPUT_DIR, prefix=".staging-") as staging:
         staging_dir = Path(staging)
         load_integrated_data(integrated, staging_dir)
