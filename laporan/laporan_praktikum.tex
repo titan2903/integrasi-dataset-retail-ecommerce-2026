@@ -140,20 +140,22 @@ byte per byte dan tidak ada baris yang bertambah dobel. Mekanismenya:
 
 Agar run yang gagal di tengah tidak meninggalkan output setengah jadi, Load dan Summary menulis ke folder
 staging sementara di dalam \kode{output/}. Hanya jika keduanya sukses, task Publish memindahkan file dengan
-\kode{os.replace}, yang atomik karena berada di filesystem yang sama. Jika gagal, folder staging dihapus dan
-\kode{output/} tidak tersentuh. Jika proses mati paksa (SIGKILL) sebelum staging sempat dihapus, run
-berikutnya membersihkan sisa folder \kode{.staging-*} di awal. Perilaku ini diuji oleh
-\kode{tests/test\_idempotency.py}.
+\kode{os.replace}, yang atomik karena berada di filesystem yang sama: file di \kode{output/} selalu versi lama
+yang utuh atau versi baru yang utuh. Jika gagal, folder staging dihapus dan \kode{output/} tidak tersentuh.
+Publish juga menghapus CSV usang yang tidak lagi dihasilkan pipeline. Jika proses mati paksa (SIGKILL) sebelum
+staging sempat dihapus, run berikutnya membersihkan sisa folder \kode{.staging-*} di awal. Perilaku ini diuji oleh
+\kode{tests/test\_idempotency.py}: dua run menghasilkan 6 file identik; run yang dipaksa gagal di task Summary
+tidak mengubah \kode{output/}; CSV usang terhapus; sisa staging dari run yang crash dibersihkan.
 
-\textbf{Batasan:} tidak ada kunci untuk mencegah dua run berjalan bersamaan. Uji paralel menunjukkan
-bahwa bila satu run diperlambat saat publish, \kode{output/} dapat berisi file integrasi dari satu run dan
-ringkasan dari run lain. Untuk praktikum ini pipeline cukup dijalankan bergantian.
+\textbf{Batasan:} tidak ada kunci untuk mencegah dua run berjalan bersamaan (mis.\ container Docker dan
+\kode{python main.py} lokal sekaligus). Secara desain, bila dua run publish bersamaan, \kode{output/} dapat berisi
+file dari run yang berbeda. Untuk praktikum ini pipeline cukup dijalankan bergantian.
 
 % ------------------------------------------------------------------ 5
 \section{Hasil}
 Flow berstatus \textbf{Completed} dan keenam task Completed. File \kode{integrated\_retail\_sales.csv}
 berisi \textbf{1.000 baris} (sama dengan jumlah transaksi unik) dan \textbf{37 kolom}
-(kolom transaksi + atribut pelanggan, produk, cabang + \kode{transaction\_month}).
+(17 kolom transaksi + atribut pelanggan, produk, cabang + \kode{transaction\_month}).
 Kolom bernama sama diberi suffix saat merge: \kode{unit\_price\_product}, \kode{city\_branch}, \kode{province\_branch}.
 
 \subsection{Ringkasan per kota (\kode{summary\_by\_city.csv})}
@@ -221,7 +223,7 @@ tetap \kode{city} agar sesuai modul.}
 \begin{figure}[H]
   \centering
   \fbox{\includegraphics[width=0.95\linewidth]{img/ui_runs.png}}
-  \caption{Menu Runs: flow run Indonesian Retail CSV Integration berstatus Completed, 6 task runs.}
+  \caption{Menu Runs: flow run Indonesian Retail CSV Integration berstatus Completed, 6 task runs (run terbaru di atas).}
 \end{figure}
 \begin{figure}[H]
   \centering
@@ -292,18 +294,26 @@ Script: \kode{latihan/latihan2\_data\_quality.py}. Dataset asli tidak diubah: se
 \textbf{Analisis.} Pada skenario pertama, left join tetap mempertahankan transaksi, tetapi kolom
 \kode{customer\_name} bernilai kosong (NaN); pemeriksaan pasangan foreign key mendeteksinya. Pada skenario
 kedua, merge berhasil, tetapi aturan bisnis quantity $>0$ menolak baris tersebut. Di kedua kasus Extract
-dan Transform Completed, Validate Failed, sehingga flow Failed dan task Load serta Summary tidak dijalankan:
+dan Transform Completed, Validate Failed, sehingga flow Failed dan task Load, Summary, serta Publish tidak dijalankan:
 tidak ada file hasil yang setengah benar.
 
 \textbf{Perbaikan:} daftarkan pelanggan tersebut di \kode{customers\_200.csv} atau koreksi \kode{customer\_id}-nya;
-untuk quantity nol, koreksi nilai di sumber atau pisahkan baris ke file karantina untuk ditinjau, lalu jalankan ulang pipeline.
+untuk quantity nol, koreksi nilai di sumber atau pisahkan baris ke file karantina/reject untuk ditinjau, lalu jalankan ulang pipeline.
+
+\textbf{Uji tambahan (\kode{tests/test\_e2e.py}).} Di luar dua skenario modul, uji end-to-end memakai salinan data dan
+memeriksa tiga hal: (A) jalur sukses direkonsiliasi secara independen (1.000 baris, pasangan join benar, total omzet
+dan kelima ringkasan dihitung ulang dan cocok); (B) data kotor (5 baris duplikat identik, spasi di \kode{customer\_id})
+dibersihkan dan flow tetap sukses dengan hasil sama; (C) 12 skenario data rusak (file sumber hilang, \kode{product\_id}
+atau \kode{branch\_id} tidak terdaftar, nilai numerik bukan angka atau kosong, quantity/total negatif, tanggal tidak
+valid, \kode{total\_amount} tidak sesuai rumus, \kode{transaction\_id} ganda dengan isi berbeda, ID kosong) semuanya
+ditolak di task yang tepat dan \kode{output/} lama tetap utuh. Semua uji lulus.
 
 % ------------------------------------------------------------------ 8
 \section{Latihan 3 --- Pengembangan Pipeline}
 \begin{itemize}
-  \item Fungsi \kode{save\_summary()} menggantikan blok groupby yang berulang dan dipakai untuk semua ringkasan.
+  \item Fungsi \kode{save\_summary()} menggantikan tiga blok groupby yang berulang dan dipakai untuk semua ringkasan.
   \item Ringkasan baru: \kode{summary\_by\_month.csv} dan \kode{summary\_by\_payment\_method.csv}.
-  \item Log jumlah baris sebelum transformasi, setelah hapus duplikat, dan setelah integrasi. Contoh log:
+  \item Log jumlah baris sebelum transformasi, setelah hapus duplikat, dan setelah integrasi (baris dan kolom). Contoh log:
     \kode{Sebelum transformasi: transaksi=1000, pelanggan=200, produk=30, cabang=8} dan
     \kode{Integrasi selesai. Jumlah baris hasil: 1000, jumlah kolom: 37}.
 \end{itemize}

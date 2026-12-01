@@ -79,7 +79,7 @@ orkestrasi, pemantauan status, dan log.</p>
 <h2>2. Lingkungan</h2>
 <ul>
 <li>Python {sys.version.split()[0]} di virtual environment <code>.venv</code> (interpreter dipilih di VS Code).</li>
-<li>pandas {pd.__version__}, prefect {__import__("prefect").__version__}.</li>
+<li>pandas {pd.__version__}, prefect {__import__("prefect").__version__} (dikunci di <code>requirements.txt</code>).</li>
 <li>Prefect Server lokal (<code>prefect server start</code>) di <code>http://127.0.0.1:4200</code> untuk melihat Flow Runs.</li>
 </ul>
 
@@ -173,10 +173,17 @@ folder <code>data/</code> ke folder sementara, menambahkan satu baris bermasalah
 <p><b>Analisis.</b> Pada skenario pertama, left join tetap mempertahankan transaksi, tetapi kolom
 <code>customer_name</code> bernilai kosong (NaN); pemeriksaan pasangan foreign key mendeteksinya. Pada skenario kedua,
 merge berhasil, tetapi aturan bisnis <code>quantity &gt; 0</code> menolak baris tersebut. Di kedua kasus Extract dan Transform
-Completed, Validate Failed, sehingga flow Failed dan task Load serta Summary tidak dijalankan:
+Completed, Validate Failed, sehingga flow Failed dan task Load, Summary, serta Publish tidak dijalankan:
 tidak ada file hasil yang setengah benar.</p>
 <p><b>Perbaikan:</b> daftarkan pelanggan tersebut di customers_200.csv atau koreksi customer_id-nya; untuk quantity nol,
 koreksi nilai di sumber atau pisahkan baris ke file karantina/reject untuk ditinjau, lalu jalankan ulang pipeline.</p>
+<p><b>Uji tambahan (<code>tests/test_e2e.py</code>).</b> Di luar dua skenario modul, uji end-to-end memakai salinan data dan
+memeriksa tiga hal: (A) jalur sukses direkonsiliasi secara independen (1.000 baris, pasangan join benar, total omzet
+dan kelima ringkasan dihitung ulang dan cocok); (B) data kotor (5 baris duplikat identik, spasi di <code>customer_id</code>)
+dibersihkan dan flow tetap sukses dengan hasil sama; (C) 12 skenario data rusak (file sumber hilang, <code>product_id</code>
+atau <code>branch_id</code> tidak terdaftar, nilai numerik bukan angka atau kosong, quantity/total negatif, tanggal tidak
+valid, <code>total_amount</code> tidak sesuai rumus, <code>transaction_id</code> ganda dengan isi berbeda, ID kosong) semuanya
+ditolak di task yang tepat dan <code>output/</code> lama tetap utuh. Semua uji lulus.</p>
 
 <h2>8. Latihan 3 — Pengembangan Pipeline</h2>
 <ul>
