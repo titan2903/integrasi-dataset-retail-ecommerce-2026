@@ -154,8 +154,8 @@ file dari run yang berbeda. Untuk praktikum ini pipeline cukup dijalankan bergan
 
 % ------------------------------------------------------------------ 5
 \section{Hasil}
-Flow berstatus \textbf{Completed} dan keenam task Completed. File \kode{integrated\_retail\_sales.csv}
-berisi \textbf{1.000 baris} (sama dengan jumlah transaksi unik) dan \textbf{37 kolom}
+Flow dan keenam task berstatus Completed. File \kode{integrated\_retail\_sales.csv}
+berisi 1.000 baris (sama dengan jumlah transaksi unik) dan 37 kolom
 (17 kolom transaksi + atribut pelanggan, produk, cabang + \kode{transaction\_month}).
 Kolom bernama sama diberi suffix saat merge: \kode{unit\_price\_product}, \kode{city\_branch}, \kode{province\_branch}.
 
@@ -233,7 +233,7 @@ tetap \kode{city} agar sesuai modul.}
 \end{figure}
 
 % ------------------------------------------------------------------ 6
-\section{Latihan 1 --- Analisis Hasil Integrasi}
+\section{Latihan 1: Analisis Hasil Integrasi}
 Script: \kode{latihan/latihan1\_analisis.py} (membaca \kode{output/integrated\_retail\_sales.csv}).
 \begin{enumerate}
   \item Total omzet seluruh transaksi: \textbf{Rp3.588.671.464}.
@@ -275,7 +275,7 @@ Omzet dihitung dari seluruh transaksi sesuai modul, termasuk status Cancelled/Re
 Untuk omzet riil, transaksi tersebut sebaiknya dikecualikan.
 
 % ------------------------------------------------------------------ 7
-\section{Latihan 2 --- Data Quality}
+\section{Latihan 2: Data Quality}
 Script: \kode{latihan/latihan2\_data\_quality.py}. Dataset asli tidak diubah: setiap skenario menyalin folder
 \kode{data/} ke folder sementara, menambahkan satu baris bermasalah, lalu menjalankan flow terhadap salinan itu.
 
@@ -295,8 +295,8 @@ Script: \kode{latihan/latihan2\_data\_quality.py}. Dataset asli tidak diubah: se
 \textbf{Analisis.} Pada skenario pertama, left join tetap mempertahankan transaksi, tetapi kolom
 \kode{customer\_name} bernilai kosong (NaN); pemeriksaan pasangan foreign key mendeteksinya. Pada skenario
 kedua, merge berhasil, tetapi aturan bisnis quantity $>0$ menolak baris tersebut. Di kedua kasus Extract
-dan Transform Completed, Validate Failed, sehingga flow Failed dan task Load, Summary, serta Publish tidak dijalankan:
-tidak ada file hasil yang setengah benar.
+dan Transform Completed, sedangkan Validate Failed. Flow ikut Failed, dan task Load, Summary, serta Publish tidak
+dijalankan, sehingga tidak ada file yang ditulis ke \kode{output/}.
 
 \textbf{Perbaikan:} daftarkan pelanggan tersebut di \kode{customers\_200.csv} atau koreksi \kode{customer\_id}-nya;
 untuk quantity nol, koreksi nilai di sumber atau pisahkan baris ke file karantina/reject untuk ditinjau, lalu jalankan ulang pipeline.
@@ -310,7 +310,7 @@ valid, \kode{total\_amount} tidak sesuai rumus, \kode{transaction\_id} ganda den
 ditolak di task yang tepat dan \kode{output/} lama tetap utuh. Semua uji lulus.
 
 % ------------------------------------------------------------------ 8
-\section{Latihan 3 --- Pengembangan Pipeline}
+\section{Latihan 3: Pengembangan Pipeline}
 \begin{itemize}
   \item Fungsi \kode{save\_summary()} menggantikan tiga blok groupby yang berulang dan dipakai untuk semua ringkasan.
   \item Ringkasan baru: \kode{summary\_by\_month.csv} dan \kode{summary\_by\_payment\_method.csv}.
@@ -407,17 +407,17 @@ ditolak di task yang tepat dan \kode{output/} lama tetap utuh. Semua uji lulus.
     \kode{main.py} berjalan tanpa error & $\checkmark$ (Completed) \\
     \kode{integrated\_retail\_sales.csv} berhasil dibuat & $\checkmark$ (1.000 baris, 37 kolom) \\
     Tiga file ringkasan berhasil dibuat & $\checkmark$ (+2 dari Latihan 3) \\
-    Flow Run terlihat di Prefect UI & $\checkmark$ (Gambar 1--2) \\
-    Dapat menjelaskan alur ETL dan relasi antartabel & $\checkmark$ (Bagian 3--4) \\
+    Flow Run terlihat di Prefect UI & $\checkmark$ (Gambar 1 dan 2) \\
+    Dapat menjelaskan alur ETL dan relasi antartabel & $\checkmark$ (Bagian 3 dan 4) \\
     \bottomrule
   \end{tabular}
 \end{table}
 
 % ------------------------------------------------------------------ 11
 \section{Kesimpulan}
-Pipeline berhasil mengintegrasikan 1.000 transaksi dengan data pelanggan, produk, dan cabang tanpa kehilangan
-baris. Pandas menangani pengolahan dan integrasi data, sedangkan Prefect membuat setiap tahap terpantau.
-Validasi sebelum load terbukti menahan data bermasalah (Latihan 2) sehingga output yang tersimpan selalu konsisten.
+Pipeline mengintegrasikan 1.000 transaksi dengan data pelanggan, produk, dan cabang tanpa kehilangan baris.
+Pandas mengerjakan pengolahan dan integrasi data, dan Prefect mencatat status serta log setiap task. Pada Latihan 2,
+validasi menghentikan flow sebelum load, sehingga baris bermasalah tidak masuk ke \kode{output/}.
 
 % ------------------------------------------------------------------ Lampiran
 \newpage
