@@ -2,6 +2,8 @@
 
 Pipeline ETL yang mengintegrasikan empat CSV retail (transaksi, pelanggan, produk, cabang) menggunakan **Python**, **Pandas**, **Prefect**, dan **Visual Studio Code**.
 
+Arsitektur, sequence diagram, model data, dan keputusan desain: lihat [ARCHITECTURE.md](ARCHITECTURE.md).
+
 ## Struktur Folder
 
 ```
@@ -28,6 +30,7 @@ Pipeline ETL yang mengintegrasikan empat CSV retail (transaksi, pelanggan, produ
 ├── tests/
 │   ├── test_e2e.py               # uji end-to-end: rekonsiliasi hasil, data kotor, data rusak
 │   └── test_idempotency.py       # uji rerun identik, gagal di tengah, CSV usang
+├── ARCHITECTURE.md               # dokumentasi teknis: arsitektur, sequence diagram, desain sistem
 ├── main.py                       # task & flow Prefect (extract, transform, validate, load, summary)
 ├── docker-compose.yml            # opsional: Prefect server + pipeline di Docker
 └── requirements.txt
