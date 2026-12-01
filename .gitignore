@@ -25,17 +25,14 @@ Thumbs.db
 *.zip
 docs/
 
-# HTML perantara laporan (dibuat ulang oleh laporan/build_laporan.py)
-laporan/*.html
-
 # Sisa staging jika proses dibunuh paksa saat menulis
 output/.staging-*
 
-# File sementara & PDF hasil kompilasi LaTeX (dibuat ulang dengan latexmk)
+# File sementara kompilasi LaTeX (laporan_praktikum.pdf tetap di-commit sebagai laporan yang dikumpulkan)
 laporan/*.aux
 laporan/*.fdb_latexmk
 laporan/*.fls
+laporan/*.log
 laporan/*.out
 laporan/*.toc
 laporan/*.synctex.gz
-laporan/laporan_praktikum.pdf

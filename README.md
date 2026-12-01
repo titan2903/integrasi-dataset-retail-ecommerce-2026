@@ -22,14 +22,13 @@ Pipeline ETL yang mengintegrasikan empat CSV retail (transaksi, pelanggan, produ
 │   ├── latihan1_analisis.py      # Latihan 1: analisis hasil integrasi
 │   └── latihan2_data_quality.py  # Latihan 2: uji validasi (data asli tidak diubah)
 ├── laporan/
-│   ├── build_laporan.py          # membangun laporan_praktikum.pdf dari output/
-│   ├── laporan_praktikum.tex     # versi LaTeX laporan
+│   ├── laporan_praktikum.tex     # sumber laporan (LaTeX)
+│   ├── laporan_praktikum.pdf     # laporan yang dikumpulkan
 │   └── img/                      # screenshot Prefect UI
 ├── tests/
 │   ├── test_e2e.py               # uji end-to-end: rekonsiliasi hasil, data kotor, data rusak
 │   └── test_idempotency.py       # uji rerun identik, gagal di tengah, CSV usang
 ├── main.py                       # task & flow Prefect (extract, transform, validate, load, summary)
-├── laporan_praktikum.pdf
 ├── docker-compose.yml            # opsional: Prefect server + pipeline di Docker
 └── requirements.txt
 ```
@@ -73,13 +72,8 @@ python tests/test_idempotency.py         # uji idempotency (memakai salinan data
 
 ## Laporan
 
-Ubah `NAMA` dan `NIM` di `laporan/build_laporan.py`, lalu:
-
-```bash
-python laporan/build_laporan.py   # butuh Google Chrome/Chromium untuk cetak PDF
-```
-
-Versi LaTeX (`laporan/laporan_praktikum.tex`, angka di dalamnya ditulis manual dari `output/`):
+Laporan satu-satunya: `laporan/laporan_praktikum.pdf`, dikompilasi dari `laporan/laporan_praktikum.tex`.
+Nama/NIM ada di halaman sampul `.tex`. Angka di dalamnya ditulis manual dari `output/`, jadi perbarui jika hasil pipeline berubah.
 
 ```bash
 cd laporan
